@@ -6,8 +6,8 @@ Examples:
   python3 fed_tester.py list
   python3 fed_tester.py test --port /dev/ttyACM0 --role A
   python3 fed_tester.py test --port-a /dev/ttyACM0 --port-b /dev/ttyACM1
-  python3 fed_tester.py test --port-a /dev/serial/by-id/usb-Adafruit_... \\
-                             --port-b /dev/serial/by-id/usb-Adafruit_...
+  python3 fed_tester.py feed --port /dev/ttyACM0
+  python3 fed_tester.py feed --port-a /dev/ttyACM0 --port-b /dev/ttyACM1
 """
 
 from __future__ import annotations
@@ -28,7 +28,8 @@ except ImportError:
 
 BAUD = 9600
 DEFAULT_TIMEOUT_S = 2.0
-SETTLE_S = 1.5  # Feather native USB often resets on open
+FEED_DONE_TIMEOUT_S = 90.0  # Feed() may wait up to ~60s for pellet removal
+SETTLE_S = 1.5  # Native USB CDC often resets on open
 
 
 @dataclass
@@ -182,39 +183,14 @@ def smoke_one(link: FedLink, mirrored: bool = False) -> None:
 
 
 def cmd_test(args: argparse.Namespace) -> int:
-    ports: List[tuple] = []  # (role, port)
-
-    if args.port:
-        ports.append((args.role or "A", args.port))
-    if args.port_a:
-        ports.append(("A", args.port_a))
-    if args.port_b:
-        ports.append(("B", args.port_b))
-
-    if not ports:
-        candidates = discover_ports()
-        if len(candidates) >= 2 and args.auto:
-            ports = [("A", candidates[0]), ("B", candidates[1])]
-            print(f"Auto-selected:\n  A -> {candidates[0]}\n  B -> {candidates[1]}")
-        elif len(candidates) == 1 and args.auto:
-            ports = [("A", candidates[0])]
-            print(f"Auto-selected:\n  A -> {candidates[0]}")
-        else:
-            print(
-                "No ports specified. Use --port / --port-a / --port-b, or --auto.\n"
-                "Run `fed_tester.py list` to see devices.",
-                file=sys.stderr,
-            )
-            return 2
-
-    # Deduplicate while preserving order
-    seen = set()
-    unique: List[tuple] = []
-    for role, port in ports:
-        if port in seen:
-            continue
-        seen.add(port)
-        unique.append((role, port))
+    unique = resolve_ports(args)
+    if not unique:
+        print(
+            "No ports specified. Use --port / --port-a / --port-b, or --auto.\n"
+            "Run `fed_tester.py list` to see devices.",
+            file=sys.stderr,
+        )
+        return 2
 
     links: List[FedLink] = []
     try:
@@ -251,6 +227,84 @@ def cmd_test(args: argparse.Namespace) -> int:
         return 0
     except (OSError, serial.SerialException, TimeoutError, RuntimeError) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        for link in links:
+            link.close()
+
+
+def resolve_ports(args: argparse.Namespace) -> List[tuple]:
+    """Build [(role, port), ...] from common CLI flags."""
+    ports: List[tuple] = []
+    if getattr(args, "port", None):
+        ports.append((getattr(args, "role", None) or "A", args.port))
+    if getattr(args, "port_a", None):
+        ports.append(("A", args.port_a))
+    if getattr(args, "port_b", None):
+        ports.append(("B", args.port_b))
+
+    if not ports:
+        candidates = discover_ports()
+        if getattr(args, "auto", False) and candidates:
+            if len(candidates) >= 2:
+                ports = [("A", candidates[0]), ("B", candidates[1])]
+                print(f"Auto-selected:\n  A -> {candidates[0]}\n  B -> {candidates[1]}")
+            else:
+                ports = [("A", candidates[0])]
+                print(f"Auto-selected:\n  A -> {candidates[0]}")
+        else:
+            return []
+
+    seen = set()
+    unique: List[tuple] = []
+    for role, port in ports:
+        if port in seen:
+            continue
+        seen.add(port)
+        unique.append((role, port))
+    return unique
+
+
+def cmd_feed(args: argparse.Namespace) -> int:
+    """Trigger FEED on one or two FEDs to stress USB / hub current."""
+    ports = resolve_ports(args)
+    if not ports:
+        print(
+            "No ports specified. Use --port / --port-a / --port-b, or --auto.\n"
+            "Run `fed_tester.py list` to see devices.",
+            file=sys.stderr,
+        )
+        return 2
+
+    links: List[FedLink] = []
+    try:
+        for role, port in ports:
+            print(f"Opening {port} as role {role} …")
+            links.append(open_fed(port, role))
+
+        for link in links:
+            print(f"\n=== FEED {link.role} @ {link.port} ===")
+            hello = expect_ack(link, "ACK HELLO", f"HELLO {link.role}")
+            print(f"  {hello}")
+            print("  Sending FEED (ACK first, then motor; remove pellet or wait) …")
+            ack = expect_ack(link, "ACK FEED", "FEED", timeout_s=DEFAULT_TIMEOUT_S)
+            print(f"  {ack}  — motor should be running; watch hub for overcurrent")
+            done = read_until(link.ser, "EVT FEED", timeout_s=FEED_DONE_TIMEOUT_S)
+            if done is None:
+                raise TimeoutError(
+                    f"[{link.role}] no EVT FEED within {FEED_DONE_TIMEOUT_S:.0f}s "
+                    "(USB drop, jam, or pellet still in well)"
+                )
+            print(f"  {done}  — dispense cycle finished, link still up")
+
+        print("\nFEED test(s) completed without serial drop.")
+        return 0
+    except (OSError, serial.SerialException, TimeoutError, RuntimeError) as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        print(
+            "If the hub LED tripped or the port vanished, motor current likely exceeded USB budget.",
+            file=sys.stderr,
+        )
         return 1
     finally:
         for link in links:
@@ -325,6 +379,21 @@ def build_parser() -> argparse.ArgumentParser:
         help="After smoke test, START and print EVT lines until Ctrl+C",
     )
     test_p.set_defaults(func=cmd_test)
+
+    feed_p = sub.add_parser(
+        "feed",
+        help="Trigger pellet dispense (motor current / USB hub stress test)",
+    )
+    feed_p.add_argument("--port", help="Single port")
+    feed_p.add_argument("--role", default="A", help="Role when using --port (default A)")
+    feed_p.add_argument("--port-a", help="Port for FED A")
+    feed_p.add_argument("--port-b", help="Port for FED B")
+    feed_p.add_argument(
+        "--auto",
+        action="store_true",
+        help="Pick likely CDC ports automatically",
+    )
+    feed_p.set_defaults(func=cmd_feed)
 
     repl_p = sub.add_parser("repl", help="Interactive serial shell to one FED")
     repl_p.add_argument("--port", help="Serial port")

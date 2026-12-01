@@ -20,6 +20,17 @@ Canonical quick reference also lives in the root [README](../README.md). This fi
 
 Until `START`, the sketch still runs `fed3.run()` (display/time) but ignores poke-driven Bandit logic.
 
+## Motor / hub stress (`FEED`)
+
+`FEED` is available anytime (session need not be started). Sequence:
+
+1. Host sends `FEED`
+2. Device replies `ACK FEED` immediately
+3. Device runs `fed3.Feed()` (motor current spike; may block until pellet is removed, up to ~60s)
+4. Device sends `EVT FEED` if USB is still up
+
+If the hub trips during step 3, the host will see `ACK FEED` then a timeout / port disappearance.
+
 ## Parameter ownership
 
 On-device block switching (when `block_pellets` hits `pelletsToSwitch`) still mutates `prob_left` / `prob_right` using the stock Bandit `{80,20}` pool and emits `EVT BLOCK_SWITCH`.

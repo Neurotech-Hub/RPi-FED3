@@ -51,17 +51,19 @@ Baud: **9600**. Commands are single lines, newline-terminated. Replies are singl
 | `SET_TIME <unix>` | `ACK SET_TIME <unix>` | Sets PCF8523 RTC from Unix seconds |
 | `SET <key> <value>` | `ACK SET …` | See keys below |
 | `GET <key>` | `GET <key> <value>` | Read back a parameter |
+| `FEED` | `ACK FEED` then later `EVT FEED` | Dispense a pellet (`fed3.Feed()`). ACK is sent **before** the motor runs (hub stress test). |
 
 **SET / GET keys:** `prob_left`, `prob_right`, `pelletsToSwitch`, `timeoutIncorrect`, `allowBlockRepeat` (`0`/`1`), `role`.  
 `GET` also supports `block_pellets`.
 
-**Events (FED → host) while running:**
+**Events (FED → host):**
 
 ```
 EVT BOOT sketch=RPi-Bandit
 EVT LEFT reward=0
 EVT RIGHT reward=1
 EVT BLOCK_SWITCH prob_left=20 prob_right=80
+EVT FEED
 ```
 
 Errors look like `ERR …`. Failed commands also flash red / error tone.
@@ -93,13 +95,34 @@ python3 fed_tester.py test --auto --mirror
 
 `test` opens the port(s), runs `HELLO` / `PING` / `SET_TIME` / `SET` / `STATUS` / `GET`, and checks that `prob_left` readback matches. It does **not** start the Bandit session unless you pass `--start`.
 
+Trigger a pellet dispense to check USB/hub current under motor load (re-flash sketch first so `FEED` exists):
+
+```bash
+python3 fed_tester.py feed --port /dev/ttyACM0
+python3 fed_tester.py feed --auto
+```
+
+`ACK FEED` means the command was accepted; `EVT FEED` means the dispense cycle finished and the serial link survived. Remove the pellet from the well (or wait ~60s) for `Feed()` to return.
+
 Interactive one-device shell:
 
 ```bash
 python3 fed_tester.py repl --port /dev/ttyACM0 --role A
+# then type: FEED
 ```
 
 On macOS, ports often look like `/dev/cu.usbmodem…`. Prefer `/dev/serial/by-id/…` on the Pi once you lock device identities.
+
+## Hardware notes (Open Ephys FED3.2)
+
+These devices use a single USB-C port (data + charge) and an onboard power jumper **J2**:
+
+| Using a battery? | J2 |
+|------------------|-----|
+| **Yes** | **Remove** jumper |
+| **No** (USB-only) | **Insert** jumper |
+
+Mismatch (e.g. battery removed without inserting J2) can cause brownouts, **Check SD Card!** / red NeoPixel wipe, and serial timeouts even though the USB port still enumerates. Prefer batteries installed + J2 removed for normal operation; use a powered USB hub when running two FEDs from a Pi.
 
 ## Dual-device notes
 

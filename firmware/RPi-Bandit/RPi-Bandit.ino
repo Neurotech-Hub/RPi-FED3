@@ -21,14 +21,16 @@
     SET_TIME <unix>       -> ACK SET_TIME <unix>
     SET <key> <value>     -> ACK SET <key> <value>
     GET <key>             -> GET <key> <value>
+    FEED                  -> ACK FEED, then motor dispense; EVT FEED when done
 
   SET keys: prob_left, prob_right, pelletsToSwitch, timeoutIncorrect,
             allowBlockRepeat (0/1), role
 
-  Event lines (FED -> host) while running:
-    EVT LEFT reward=0|1
-    EVT RIGHT reward=0|1
-    EVT BLOCK_SWITCH prob_left=<n> prob_right=<n>
+  Event lines (FED -> host):
+    EVT LEFT reward=0|1          (session running)
+    EVT RIGHT reward=0|1         (session running)
+    EVT BLOCK_SWITCH ...         (session running)
+    EVT FEED                     (after host FEED command completes)
 
   Original Bandit by alexxai@wustl.edu, meaghan.creed@wustl.edu,
   alegariamacal@wustl.edu.
@@ -258,6 +260,16 @@ void handleCommand(String line) {
 
   if (cmd == "STATUS") {
     emitStatus();
+    return;
+  }
+
+  if (cmd == "FEED") {
+    // ACK first so the host knows the command was accepted before the motor
+    // draws current (useful for USB overcurrent / hub drop testing).
+    Serial.println(F("ACK FEED"));
+    signalAck(true);
+    fed3.Feed();  // blocks until pellet taken or retrieval timeout (~60s)
+    Serial.println(F("EVT FEED"));
     return;
   }
 
