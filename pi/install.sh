@@ -34,34 +34,43 @@ if [[ ! -f "${REPO_DIR}/rules/active.yaml" ]]; then
   cp "${REPO_DIR}/rules/example.yaml" "${REPO_DIR}/rules/active.yaml"
 fi
 
+trust_desktop() {
+  local dest="$1"
+  chmod +x "${dest}"
+  # Raspberry Pi OS / GNOME: untrusted .desktop files open as text and show the .desktop suffix.
+  if command -v gio >/dev/null 2>&1; then
+    gio set "${dest}" "metadata::trusted" true 2>/dev/null || true
+    # Some builds want a string "true"
+    gio set -t string "${dest}" "metadata::trusted" true 2>/dev/null || true
+  fi
+}
+
 write_desktop() {
   local dest="$1"
+  # Exec must go through bash with an absolute path; Desktop launchers are picky.
   cat >"${dest}" <<EOF
 [Desktop Entry]
 Version=1.0
 Type=Application
 Name=RPi-FED3
-Comment=Dual FED3 Bandit controller (web UI)
-Exec=${LAUNCH}
+GenericName=FED3 Controller
+Comment=Open the dual-FED Bandit web UI
+Exec=/bin/bash ${LAUNCH}
 Path=${PI_DIR}
 Icon=applications-science
 Terminal=false
-Categories=Science;Education;
+Categories=Science;Education;Utility;
 StartupNotify=true
 EOF
-  chmod +x "${dest}"
+  trust_desktop "${dest}"
 }
 
-# Application menu entry (always useful)
+# Application menu entry (always refresh so Exec path stays correct after moves)
 APP_DIR="${HOME}/.local/share/applications"
 mkdir -p "${APP_DIR}"
 APP_FILE="${APP_DIR}/rpi-fed3.desktop"
-if [[ -f "${APP_FILE}" ]]; then
-  echo "==> App menu shortcut already exists: ${APP_FILE}"
-else
-  echo "==> Creating app menu shortcut: ${APP_FILE}"
-  write_desktop "${APP_FILE}"
-fi
+echo "==> Writing app menu shortcut: ${APP_FILE}"
+write_desktop "${APP_FILE}"
 
 # Desktop / home-screen icon when a Desktop folder exists (Raspberry Pi OS GUI)
 DESKTOP_DIR=""
@@ -73,25 +82,21 @@ fi
 
 if [[ -n "${DESKTOP_DIR}" ]]; then
   DESK_FILE="${DESKTOP_DIR}/${DESKTOP_NAME}"
-  if [[ -f "${DESK_FILE}" ]]; then
-    echo "==> Desktop shortcut already exists: ${DESK_FILE}"
-  else
-    echo "==> Creating Desktop shortcut: ${DESK_FILE}"
-    write_desktop "${DESK_FILE}"
-    # Mark as trusted / allow launching on Raspberry Pi OS / GNOME
-    if command -v gio >/dev/null 2>&1; then
-      gio set "${DESK_FILE}" metadata::trusted true 2>/dev/null || true
-    fi
-  fi
+  echo "==> Writing Desktop shortcut: ${DESK_FILE}"
+  write_desktop "${DESK_FILE}"
+  echo
+  echo "If the Desktop icon still shows as '${DESKTOP_NAME}' or opens in a text editor:"
+  echo "  1) Right-click the icon → Allow Launching"
+  echo "  2) Double-click again (the name should become 'RPi-FED3')"
 else
   echo "==> No Desktop folder found; skipped home-screen icon (app menu entry still installed)"
 fi
 
 echo
 echo "Done."
-echo "  Launch:  ${LAUNCH}"
-echo "  Or:      cd ${PI_DIR} && python3 app.py"
-echo "  UI URL:  http://127.0.0.1:${PORT}  (also http://<pi-hostname>:${PORT} when app binds 0.0.0.0)"
+echo "  Test launcher:  ${LAUNCH}"
+echo "  Or:             cd ${PI_DIR} && python3 app.py"
+echo "  UI URL:         http://127.0.0.1:${PORT}"
+echo "  Launcher log:   ${PI_DIR}/.app.log"
 echo
-echo "The UI listens on 0.0.0.0 (LAN reachable). Desktop icon opens http://127.0.0.1:${PORT}."
 echo "If you were added to dialout, log out and back in before using USB serial."

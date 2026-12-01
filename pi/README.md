@@ -44,6 +44,8 @@ Then use the **RPi-FED3** desktop/app icon (starts the server if needed and open
 python3 app.py
 ```
 
+**Desktop icon tips (Raspberry Pi OS):** If the icon is labeled `RPi-FED3.desktop` or opens as a text file, right-click it → **Allow Launching**, then open it again. Re-run `./install.sh` after a `git pull` to refresh the shortcut. Launcher output goes to `pi/.app.log`.
+
 Manual apt-only install (no shortcut):
 
 ```bash
