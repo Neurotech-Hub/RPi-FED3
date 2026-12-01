@@ -8,6 +8,14 @@ Examples:
   python3 fed_tester.py test --port-a /dev/ttyACM0 --port-b /dev/ttyACM1
   python3 fed_tester.py feed --port /dev/ttyACM0
   python3 fed_tester.py feed --port-a /dev/ttyACM0 --port-b /dev/ttyACM1
+  python3 fed_tester.py repl --port /dev/ttyACM0 --role A
+
+Commands:
+  list  — show serial ports
+  test  — automated HELLO / SET / GET smoke test
+  feed  — trigger pellet dispense (motor / USB stress)
+  repl  — interactive shell (Read–Eval–Print Loop): type protocol lines
+          (PING, STATUS, FEED, SET …) and see replies; quit with quit/exit/q
 """
 
 from __future__ import annotations
@@ -312,14 +320,22 @@ def cmd_feed(args: argparse.Namespace) -> int:
 
 
 def cmd_repl(args: argparse.Namespace) -> int:
-    """Simple interactive shell for one FED."""
+    """
+    REPL = Read–Eval–Print Loop: interactive serial prompt for one FED.
+
+    After HELLO, each line you type is sent as a protocol command; replies are
+    printed until you type quit / exit / q (or Ctrl+C / Ctrl+D).
+    """
     port = args.port or (discover_ports()[0] if discover_ports() else None)
     if not port:
         print("No port available.", file=sys.stderr)
         return 2
     role = args.role or "A"
     link = open_fed(port, role)
-    print(f"Connected {port} as {role}. Type protocol lines, or quit.")
+    print(
+        f"Connected {port} as {role}. "
+        "REPL: type protocol lines (PING, STATUS, FEED, …), or quit."
+    )
     try:
         expect_ack(link, "ACK HELLO", f"HELLO {role}")
         while True:
@@ -395,7 +411,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     feed_p.set_defaults(func=cmd_feed)
 
-    repl_p = sub.add_parser("repl", help="Interactive serial shell to one FED")
+    repl_p = sub.add_parser(
+        "repl",
+        help="Interactive serial shell (REPL: type protocol lines to one FED)",
+    )
     repl_p.add_argument("--port", help="Serial port")
     repl_p.add_argument("--role", default="A")
     repl_p.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_S)
