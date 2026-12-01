@@ -65,7 +65,7 @@ The page has four parts:
 |---------|--------------|
 | **Session** | Live pellet / reversal counts per FED, **Start session** (asks for confirmation, shows the rules summary), **Stop session** |
 | **Devices** | Pick a detected device and **Bind / identify**: the FED receives `HELLO <role>` and flashes **blue** + beeps, then you confirm it is the physical unit you meant. Also **Identify**, **Unbind**, and **Ping both** (with latency) |
-| **Rules** | Summary of the loaded rules, **Reload from file** (YAML syntax errors with line numbers and field errors are listed; Start is disabled until fixed), and an **Edit rules** form (stop condition, per-FED parameters, mirror B to A, sync flags) |
+| **Rules** | Summary of the loaded rules, **Reload from file** (YAML syntax errors with line numbers and field errors are listed; Start is disabled until fixed), and an **Edit rules** form (stop condition, sync flags, **FED B mirrors A** checkbox that locks B’s fields) |
 | **Event log** | Timestamped `EVT` lines from both FEDs plus status messages |
 
 ### Device binding

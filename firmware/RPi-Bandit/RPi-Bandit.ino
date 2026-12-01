@@ -245,6 +245,10 @@ void handleCommand(String line) {
   }
 
   if (cmd == "START") {
+    // Fresh block for this session — avoid an immediate EVT BLOCK_SWITCH from
+    // a leftover pellet_counter matching pelletsToSwitch after a prior run.
+    pellet_counter = 0;
+    fed3.BlockPelletCount = 0;
     sessionRunning = true;
     Serial.println(F("ACK START"));
     signalAck(true);

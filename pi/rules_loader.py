@@ -37,7 +37,20 @@ class Rules:
     stop: StopRule = field(default_factory=StopRule)
     initial: Dict[str, Dict[str, Any]] = field(default_factory=dict)  # role -> params
     coordination_mode: str = "independent"
+    mirror_b: bool = False  # B = swapped probs from A + same other params
     raw: Dict[str, Any] = field(default_factory=dict)
+
+
+def apply_mirror_b(initial: Dict[str, Dict[str, Any]]) -> None:
+    """Overwrite B from A: swapped L/R probs, same pelletsToSwitch/timeout/allowBlockRepeat."""
+    a = initial["A"]
+    initial["B"] = {
+        "prob_left": a["prob_right"],
+        "prob_right": a["prob_left"],
+        "pelletsToSwitch": a["pelletsToSwitch"],
+        "timeoutIncorrect": a["timeoutIncorrect"],
+        "allowBlockRepeat": a["allowBlockRepeat"],
+    }
 
 
 class RulesError(Exception):
@@ -60,9 +73,16 @@ def validate(data: Any) -> Tuple[Optional[Rules], List[str]]:
 
     # coordination
     coord = data.get("coordination") or {}
-    mode = coord.get("mode", "independent") if isinstance(coord, dict) else None
+    if not isinstance(coord, dict):
+        problems.append("coordination: must be a mapping")
+        coord = {}
+    mode = coord.get("mode", "independent")
     if mode != "independent":
         problems.append(f"coordination.mode: must be 'independent' (got {mode!r})")
+    mirror_b = coord.get("mirror_b", False)
+    if not isinstance(mirror_b, bool):
+        problems.append(f"coordination.mirror_b: true or false required (got {mirror_b!r})")
+        mirror_b = False
 
     # session
     session = data.get("session") or {}
@@ -144,6 +164,9 @@ def validate(data: Any) -> Tuple[Optional[Rules], List[str]]:
     if problems:
         return None, problems
 
+    if mirror_b and "A" in initial and "B" in initial:
+        apply_mirror_b(initial)
+
     return (
         Rules(
             sync_start=sync_start,
@@ -151,6 +174,7 @@ def validate(data: Any) -> Tuple[Optional[Rules], List[str]]:
             stop=StopRule(condition=cond, value=value, scope=scope),
             initial=initial,
             coordination_mode=mode,
+            mirror_b=mirror_b,
             raw=data,
         ),
         [],
@@ -178,6 +202,8 @@ def load_rules(path: Path = DEFAULT_RULES_PATH) -> Rules:
 
 def save_rules(rules: Rules, path: Path = DEFAULT_RULES_PATH) -> None:
     """Write rules back as YAML (comments from hand-edited files are not preserved)."""
+    if rules.mirror_b:
+        apply_mirror_b(rules.initial)
     data = {
         "session": {
             "sync_start": rules.sync_start,
@@ -192,7 +218,10 @@ def save_rules(rules: Rules, path: Path = DEFAULT_RULES_PATH) -> None:
             "fed_a": {"role": "A", "initial": dict(rules.initial["A"])},
             "fed_b": {"role": "B", "initial": dict(rules.initial["B"])},
         },
-        "coordination": {"mode": rules.coordination_mode},
+        "coordination": {
+            "mode": rules.coordination_mode,
+            "mirror_b": rules.mirror_b,
+        },
     }
     header = (
         "# Dual-FED Bandit rules (written by the web UI; see rules/README.md).\n"
@@ -206,6 +235,7 @@ def rules_to_form(rules: Rules) -> Dict[str, Any]:
     return {
         "sync_start": rules.sync_start,
         "sync_stop": rules.sync_stop,
+        "mirror_b": rules.mirror_b,
         "stop": {
             "condition": rules.stop.condition,
             "value": rules.stop.value,
@@ -222,6 +252,17 @@ def form_to_rules(form: Any) -> Tuple[Optional[Rules], List[str]]:
     devices = form.get("devices")
     if not isinstance(devices, dict):
         return None, ["devices: missing"]
+    # When mirroring, B fields may be disabled/stale in the UI; derive from A before validate.
+    if form.get("mirror_b") and isinstance(devices.get("A"), dict):
+        a = devices["A"]
+        devices = dict(devices)
+        devices["B"] = {
+            "prob_left": a.get("prob_right"),
+            "prob_right": a.get("prob_left"),
+            "pelletsToSwitch": a.get("pelletsToSwitch"),
+            "timeoutIncorrect": a.get("timeoutIncorrect"),
+            "allowBlockRepeat": a.get("allowBlockRepeat"),
+        }
     data = {
         "session": {
             "sync_start": form.get("sync_start"),
@@ -232,14 +273,20 @@ def form_to_rules(form: Any) -> Tuple[Optional[Rules], List[str]]:
             "fed_a": {"role": "A", "initial": devices.get("A")},
             "fed_b": {"role": "B", "initial": devices.get("B")},
         },
-        "coordination": {"mode": "independent"},
+        "coordination": {
+            "mode": "independent",
+            "mirror_b": form.get("mirror_b", False),
+        },
     }
     return validate(data)
 
 
 def summarize(rules: Rules) -> str:
     """Short human-readable summary for the UI."""
-    lines = [f"Coordination: {rules.coordination_mode}"]
+    lines = [
+        f"Coordination: {rules.coordination_mode}"
+        + (" (B mirrors A)" if rules.mirror_b else "")
+    ]
     s = rules.stop
     if s.condition == "none":
         lines.append("Stop: none (operator stops)")

@@ -40,3 +40,6 @@ devices:
 
 coordination:
   mode: independent
+  # When true, B uses swapped L/R probs from A and the same pelletsToSwitch /
+  # timeoutIncorrect / allowBlockRepeat (web UI locks B fields).
+  mirror_b: true

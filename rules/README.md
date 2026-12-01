@@ -8,11 +8,10 @@ See [`example.yaml`](example.yaml) for a full template.
 
 Under `coordination.mode`:
 
-| `mode` | Meaning |
-|--------|---------|
-| `independent` | Each FED runs its own Bandit loop. The Pi only syncs start/stop/time/params. **This is the supported mode.** |
-
-Mirrored schedules (e.g. A = 80/20, B = 20/80) are **not** a separate firmware mode. Set opposite values under each device’s `initial` block; both devices stay independent.
+| Key | Meaning |
+|-----|---------|
+| `mode` | Must be `independent` (each FED runs its own Bandit loop; Pi only syncs start/stop/time/params). |
+| `mirror_b` | If `true`, FED B is derived from A: swapped `prob_left`/`prob_right`, and the same `pelletsToSwitch`, `timeoutIncorrect`, and `allowBlockRepeat`. The web UI locks B’s fields while this is on. |
 
 Event-coupled behavior (poke on A changes B live) is out of scope for v1 — do not use other `mode` values yet.
 
@@ -25,7 +24,7 @@ Sent to each FED via `SET` before `START`:
 | `prob_left` / `prob_right` | Reward probabilities (0–100) |
 | `pelletsToSwitch` | Pellets per block before the FED **switches** left/right probs (on-device Bandit block switch). Emits `EVT BLOCK_SWITCH`. |
 | `timeoutIncorrect` | Incorrect-poke timeout (seconds) |
-| `allowBlockRepeat` | If `false`, next block’s high side must differ from the previous |
+| `allowBlockRepeat` | After `pelletsToSwitch` pellets, the FED picks a new high-prob side from `{80,20}`. If `false` (typical), it keeps resampling until that side **differs** from the previous block — a forced reversal. If `true`, the next block can randomly be the **same** L/R assignment again. |
 
 Block / probability switching is handled **on the FED** using `pelletsToSwitch` (stock Bandit `{80,20}` pool unless the Pi overrides with later `SET`s). The Pi does not need to drive each reversal unless you choose to.
 
