@@ -19,7 +19,7 @@
   .pill.running { background:var(--green); } .pill.starting,.pill.stopping { background:var(--amber); }
   main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:16px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
-  .card h2 { margin:0 0 10px; font-size:16px; }
+  .card h2 { margin:0 0 10px; font-size:16px; display:flex; align-items:center; gap:6px; }
   .row { display:flex; gap:12px; flex-wrap:wrap; }
   .dev { flex:1 1 320px; border:1px solid var(--line); border-radius:8px; padding:12px; }
   .dev h3 { margin:0 0 6px; font-size:15px; }
@@ -41,16 +41,30 @@
   .confirm { margin-top:10px; padding:10px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; }
   .counts { display:flex; gap:24px; margin:6px 0; }
   .count b { font-size:26px; display:block; line-height:1; } .count span { font-size:12px; color:var(--mute); }
-  pre.summary { margin:0; white-space:pre-wrap; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; }
   #log { height:300px; overflow:auto; background:#0b1020; color:#d6deeb; border-radius:8px; padding:10px;
          font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace; }
   #log .A { color:#7dd3fc; } #log .B { color:#fcd34d; } #log .warn { color:#fca5a5; } #log .info { color:#9ca3af; }
   .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
   fieldset { border:1px solid var(--line); border-radius:8px; margin:0; padding:10px 12px; }
   fieldset.disabled { opacity:.55; background:#f8f9fb; }
-  legend { font-weight:600; padding:0 6px; }
+  legend { font-weight:600; padding:0 6px; display:inline-flex; align-items:center; gap:6px; }
   label.f { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:6px 0; }
-  label.f .hint { font-size:12px; color:var(--mute); font-weight:400; display:block; }
+  .ibubble { display:inline-flex; align-items:center; justify-content:center; width:17px; height:17px; border-radius:50%;
+             background:#e5e7eb; color:#4b5563; font:700 11px/1 system-ui,sans-serif; cursor:pointer; position:relative;
+             vertical-align:middle; user-select:none; flex:0 0 auto; }
+  .ibubble:hover, .ibubble.open { background:var(--blue); color:#fff; }
+  .ibubble .tip { display:none; position:absolute; z-index:30; left:0; top:calc(100% + 8px); width:min(280px, calc(100vw - 48px));
+                  padding:10px 12px; background:#111827; color:#f3f4f6; border-radius:8px; font:400 12.5px/1.5 system-ui,sans-serif;
+                  text-align:left; box-shadow:0 6px 20px rgba(0,0,0,.25); cursor:default; white-space:normal; font-weight:400; }
+  .ibubble:hover .tip, .ibubble.open .tip { display:block; }
+  .ibubble .tip b { color:#fff; }
+  .ibubble .tip code { background:#1f2937; padding:0 4px; border-radius:4px; font-size:12px; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px; }
+  .chip { background:#f3f4f6; border:1px solid var(--line); border-radius:999px; padding:3px 12px; font-size:13px; }
+  .chip b { font-weight:600; margin-right:4px; color:var(--mute); }
+  table.ptable { border-collapse:collapse; width:100%; max-width:560px; font-size:14px; }
+  table.ptable th { text-align:left; font-weight:600; color:var(--mute); font-size:12px; padding:4px 12px 4px 0; }
+  table.ptable td { padding:5px 12px 5px 0; border-top:1px solid var(--line); }
   .errors { margin-top:10px; padding:10px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; color:var(--red); }
   .errors ul { margin:4px 0 0 18px; padding:0; }
   #toast { position:fixed; right:16px; bottom:16px; padding:10px 16px; border-radius:8px; color:#fff;
@@ -80,16 +94,15 @@
   </section>
 
   <section class="card">
-    <h2>Devices</h2>
-    <p class="small mute" style="margin-top:0">Bind each physical FED to a role. <b>Identify</b> makes that FED flash <b>blue</b> and beep so you can see which one it is.</p>
+    <h2>Devices <span id="devicesInfo"></span></h2>
     <div class="row" id="devices"></div>
     <div class="btns"><button id="pingBtn">Ping both</button></div>
   </section>
 
   <section class="card">
-    <h2>Rules <span class="small mute" id="rulesPath"></span></h2>
+    <h2>Rules <span id="rulesInfo"></span></h2>
     <div id="rulesErrors"></div>
-    <pre class="summary" id="rulesSummary"></pre>
+    <div id="rulesSummary"></div>
     <div class="btns">
       <button id="editRulesBtn">Edit rules</button>
       <button id="reloadRulesBtn">Reload from file</button>
@@ -129,6 +142,45 @@ async function act(path, body, okMsg) {
   catch (e) { toast(e.message, true); refresh(); throw e; }
 }
 
+// ---------- info bubbles ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ibubble = (html) =>
+  `<span class="ibubble" tabindex="0" role="button" aria-label="More info">i<span class="tip">${html}</span></span>`;
+
+document.addEventListener('click', (e) => {
+  const bubble = e.target.closest('.ibubble');
+  document.querySelectorAll('.ibubble.open').forEach(el => { if (el !== bubble) el.classList.remove('open'); });
+  if (bubble && !e.target.closest('.tip')) bubble.classList.toggle('open');
+});
+
+function rulesSummaryHtml() {
+  const f = S.rules.form;
+  if (!f) return '<span class="mute">No valid rules loaded.</span>';
+  const st = f.stop;
+  const stop = st.condition === 'none' ? 'none (operator stops)'
+    : `${st.value} ${st.condition === 'total_pellets' ? 'pellets' : 'reversals'} &middot; ${st.scope === 'each' ? 'each FED' : 'either FED'}`;
+  const chips = [
+    ['Stop', stop],
+    ['Stop sync', f.sync_stop ? 'both together' : 'each on its own'],
+    ['FED B', f.mirror_b ? 'mirrors A' : 'independent'],
+  ].map(([k, v]) => `<span class="chip"><b>${k}</b>${v}</span>`).join('');
+  const rows = ['A', 'B'].map(r => {
+    const p = f.devices[r];
+    return `<tr>
+      <td><b>FED ${r}</b></td>
+      <td>${p.prob_left} / ${p.prob_right}</td>
+      <td>${p.pelletsToSwitch}</td>
+      <td>${p.timeoutIncorrect} s</td>
+      <td>${p.allowBlockRepeat ? 'yes' : 'no'}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="chips">${chips}</div>
+    <table class="ptable">
+      <tr><th></th><th>Left / Right %</th><th>Block (pellets)</th><th>Timeout</th><th>Block repeat</th></tr>
+      ${rows}
+    </table>`;
+}
+
 // ---------- state rendering ----------
 function renderHeader() {
   const p = $('statePill'); p.textContent = S.state; p.className = 'pill ' + S.state;
@@ -153,6 +205,9 @@ function renderCounts() {
 
 let deviceSig = '';
 function renderDevices() {
+  $('devicesInfo').innerHTML = ibubble(
+    'Bind each physical FED to a role. <b>Identify</b> makes that FED flash <b>blue</b> and beep so you can see which cage is which. Prefer stable <code>/dev/serial/by-id/…</code> paths when listed.'
+  );
   const busy = S.state !== 'idle';
   const sig = JSON.stringify([S.candidates, S.devices, busy]);
   if (sig === deviceSig) return;
@@ -206,11 +261,13 @@ async function bindIdentify(role) {
 }
 
 function renderRules() {
-  $('rulesPath').textContent = S.rules.path;
+  $('rulesInfo').innerHTML = ibubble(
+    `Rules are read from <code>${esc(S.rules.path)}</code>. Edit them here, or edit that file and press <b>Reload from file</b>. Start is disabled while the file has errors.`
+  );
   const errs = S.rules.problems || [];
   $('rulesErrors').innerHTML = errs.length ? `<div class="errors"><b>Rules file problem${errs.length > 1 ? 's' : ''}:</b>
-      <ul>${errs.map(e => `<li>${e}</li>`).join('')}</ul>${S.rules.loaded ? '<div class="small">Showing last good rules; Start is disabled until fixed.</div>' : ''}</div>` : '';
-  $('rulesSummary').textContent = S.rules.summary || '(no valid rules loaded)';
+      <ul>${errs.map(e => `<li>${esc(e)}</li>`).join('')}</ul>${S.rules.loaded ? '<div class="small">Showing last good rules; Start is disabled until fixed.</div>' : ''}</div>` : '';
+  $('rulesSummary').innerHTML = rulesSummaryHtml();
   $('editRulesBtn').disabled = !S.rules.form || S.state !== 'idle';
   $('reloadRulesBtn').disabled = S.state !== 'idle';
 }
@@ -244,7 +301,7 @@ async function pollEvents() {
 // ---------- session buttons ----------
 $('startBtn').onclick = async () => {
   if (!S) return;
-  if (!confirm('Start session?\n\n' + S.rules.summary)) return;
+  if (!confirm('Start session?\n\n' + (S.rules.summary || ''))) return;
   $('startBtn').disabled = true; toast('Starting (identify, set time, apply parameters)...');
   lastEventId = 0; $('log').innerHTML = '';
   try { await api('/api/start', {}); toast('Session running'); }
@@ -301,36 +358,43 @@ const num = (id) => { const v = $(id).value.trim(); return v === '' ? null : Num
 
 $('editRulesBtn').onclick = () => {
   const f = S.rules.form; editing = true;
-  const brHint = '<span class="hint">If off, each new block must flip the high-prob side (true reversal). If on, the next block can randomly repeat the same L/R assignment.</span>';
-  const dev = (r) => { const p = f.devices[r]; return `
-    <fieldset id="fs${r}"><legend>FED ${r}</legend>
-      <label class="f">prob_left (0-100) <input type="number" id="${r}_pl" min="0" max="100" value="${p.prob_left}"></label>
-      <label class="f">prob_right (0-100) <input type="number" id="${r}_pr" min="0" max="100" value="${p.prob_right}"></label>
-      <label class="f">pelletsToSwitch <input type="number" id="${r}_ps" min="1" value="${p.pelletsToSwitch}"></label>
-      <label class="f">timeoutIncorrect (s) <input type="number" id="${r}_to" min="0" value="${p.timeoutIncorrect}"></label>
-      <label class="f"><span>allowBlockRepeat${r === 'A' ? brHint : ''}</span>
+  const opts = (list, cur) => list.map(c => `<option ${cur === c ? 'selected' : ''}>${c}</option>`).join('');
+  const fedTip = ibubble(
+    '<b>Left / Right %</b> is the chance (0–100) that poke earns a pellet. <b>Block size</b> is how many pellets before <em>this</em> FED switches which side is high — each FED counts independently. <b>Timeout</b> is the lockout (seconds) after an unrewarded poke.'
+  );
+  const blockTip = ibubble(
+    'When a block ends the FED picks a new high side. <b>Off</b> (usual): it keeps picking until the side <b>differs</b> from the last block (true reversal). <b>On</b>: the next block may randomly keep the same side.'
+  );
+  const stopTip = ibubble(
+    'When to end the session automatically. <b>none</b>: only you stop it. <b>total_pellets</b> / <b>reversals</b>: stop at the value. <b>Scope</b> <code>each</code>: every FED must reach the value; <code>either</code>: the first FED to reach it stops both.'
+  );
+  const syncTip = ibubble(
+    '<b>Stop together</b>: when the stop rule is met, both FEDs are stopped. If off, each FED stops on its own when it reaches the value. <b>Start together</b> is reserved: START is always sent to both back-to-back. <b>B mirrors A</b>: B gets A’s probabilities swapped and the same block size, timeout, and block-repeat — but each FED still runs its own Bandit loop. B’s fields are locked while this is on.'
+  );
+  const dev = (r) => {
+    const p = f.devices[r];
+    return `
+    <fieldset id="fs${r}"><legend>FED ${r}${r === 'A' ? ' ' + fedTip : ''}</legend>
+      <label class="f">Left reward % <input type="number" id="${r}_pl" min="0" max="100" value="${p.prob_left}"></label>
+      <label class="f">Right reward % <input type="number" id="${r}_pr" min="0" max="100" value="${p.prob_right}"></label>
+      <label class="f">Block size (pellets) <input type="number" id="${r}_ps" min="1" value="${p.pelletsToSwitch}"></label>
+      <label class="f">Timeout (s) <input type="number" id="${r}_to" min="0" value="${p.timeoutIncorrect}"></label>
+      <label class="f"><span>Allow block repeat${r === 'A' ? ' ' + blockTip : ''}</span>
         <input type="checkbox" id="${r}_br" ${p.allowBlockRepeat ? 'checked' : ''}></label>
-    </fieldset>`; };
+    </fieldset>`;
+  };
   $('rulesEditor').style.display = 'block';
   $('rulesEditor').innerHTML = `
     <div class="grid2">
-      <fieldset><legend>Stop condition</legend>
-        <label class="f">condition
-          <select id="stopCond">
-            ${['none', 'total_pellets', 'reversals'].map(c => `<option ${f.stop.condition === c ? 'selected' : ''}>${c}</option>`).join('')}
-          </select></label>
-        <label class="f">value <input type="number" id="stopVal" min="1" value="${f.stop.value ?? ''}"></label>
-        <label class="f">scope
-          <select id="stopScope">${['each', 'either'].map(c => `<option ${f.stop.scope === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
-        <div class="small mute">each = every FED must reach the value; either = first FED to reach it stops both.</div>
+      <fieldset><legend>Stop ${stopTip}</legend>
+        <label class="f">Condition <select id="stopCond">${opts(['none', 'total_pellets', 'reversals'], f.stop.condition)}</select></label>
+        <label class="f">Value <input type="number" id="stopVal" min="1" value="${f.stop.value ?? ''}"></label>
+        <label class="f">Scope <select id="stopScope">${opts(['each', 'either'], f.stop.scope)}</select></label>
       </fieldset>
-      <fieldset><legend>Sync &amp; mirror</legend>
-        <label class="f">sync_start <input type="checkbox" id="syncStart" ${f.sync_start ? 'checked' : ''}></label>
-        <label class="f">sync_stop <input type="checkbox" id="syncStop" ${f.sync_stop ? 'checked' : ''}></label>
-        <label class="f"><span>FED B mirrors A
-          <span class="hint">Swapped L/R probs; same pelletsToSwitch, timeout, allowBlockRepeat. B fields are locked while on.</span></span>
-          <input type="checkbox" id="mirrorB" ${f.mirror_b ? 'checked' : ''} onchange="applyMirrorUI()"></label>
-        <div class="small mute">sync_start is reserved (START always goes to both back-to-back). sync_stop off: each FED stops on its own when it reaches the stop value.</div>
+      <fieldset><legend>Sync &amp; mirror ${syncTip}</legend>
+        <label class="f">Start together <input type="checkbox" id="syncStart" ${f.sync_start ? 'checked' : ''}></label>
+        <label class="f">Stop together <input type="checkbox" id="syncStop" ${f.sync_stop ? 'checked' : ''}></label>
+        <label class="f">FED B mirrors A <input type="checkbox" id="mirrorB" ${f.mirror_b ? 'checked' : ''} onchange="applyMirrorUI()"></label>
       </fieldset>
       ${dev('A')}${dev('B')}
     </div>
@@ -372,7 +436,7 @@ async function saveRules() {
   try { await api('/api/rules', form); toast('Rules saved'); closeEditor(); }
   catch (e) {
     const probs = (e.data && e.data.problems) || [e.message];
-    $('editorErrors').innerHTML = `<div class="errors"><b>Not saved:</b><ul>${probs.map(p => `<li>${p}</li>`).join('')}</ul></div>`;
+    $('editorErrors').innerHTML = `<div class="errors"><b>Not saved:</b><ul>${probs.map(p => `<li>${esc(p)}</li>`).join('')}</ul></div>`;
   }
   refresh();
 }
