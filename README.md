@@ -26,7 +26,7 @@ Coordinate two [FED3](https://github.com/KravitzLabDevices/FED3) devices running
 |------|---------|
 | `firmware/RPi-Bandit/` | Arduino sketch to flash onto each FED3 |
 | `rules/` | Example / future experiment rule files |
-| `pi/` | Host tools (serial tester now; full control later) |
+| `pi/` | Host tools (serial tester now; full control later) — see [`pi/README.md`](pi/README.md) |
 | `docs/` | Protocol and run notes *(expanding)* |
 
 ## Prerequisites (flashing the sketch)
