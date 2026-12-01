@@ -1,0 +1,6 @@
+# Copy to devices.yaml, or let run.py create it via the Bind menu.
+devices:
+  A:
+    port: /dev/serial/by-id/usb-Example_FED3_A-if00
+  B:
+    port: /dev/serial/by-id/usb-Example_FED3_B-if00

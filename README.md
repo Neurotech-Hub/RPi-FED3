@@ -3,7 +3,7 @@
 Coordinate two [FED3](https://github.com/KravitzLabDevices/FED3) devices running a Bandit task from a Raspberry Pi 4 over USB serial.
 
 **Author:** Matt Gaidica ([gaidica@wustl.edu](mailto:gaidica@wustl.edu)) — [Neurotech Hub](https://neurotechhub.wustl.edu/)  
-**Status:** firmware sketch first; Pi control software TBD.
+**Status:** firmware sketch and Pi controller (`pi/run.py`) working; see [`pi/README.md`](pi/README.md).
 
 ## Design
 
@@ -25,8 +25,8 @@ Coordinate two [FED3](https://github.com/KravitzLabDevices/FED3) devices running
 | Path | Purpose |
 |------|---------|
 | `firmware/RPi-Bandit/` | Arduino sketch to flash onto each FED3 |
-| `rules/` | Example / future experiment rule files |
-| `pi/` | Host tools (serial tester now; full control later) — see [`pi/README.md`](pi/README.md) |
+| `rules/` | Experiment rule files (YAML) |
+| `pi/` | Operator controller `run.py` (bind/identify devices, rules, start/monitor) and `fed_tester.py` — see [`pi/README.md`](pi/README.md) |
 | `docs/` | Protocol and run notes *(expanding)* |
 
 ## Prerequisites (flashing the sketch)
@@ -48,7 +48,7 @@ Baud: **9600**. Commands are single lines, newline-terminated. Replies are singl
 | `START` | `ACK START` | Begin accepting pokes / running Bandit logic |
 | `STOP` | `ACK STOP` | Idle; still accepts serial commands |
 | `STATUS` | `STATUS role=… running=… prob_left=…` | Snapshot of key state |
-| `SET_TIME <unix>` | `ACK SET_TIME <unix>` | Sets PCF8523 RTC from Unix seconds |
+| `SET_TIME YYYY MM DD HH MM SS` | `ACK SET_TIME …` | Sets PCF8523 RTC to the Pi’s **local** wall clock (lab time, not UTC) |
 | `SET <key> <value>` | `ACK SET …` | See keys below |
 | `GET <key>` | `GET <key> <value>` | Read back a parameter |
 | `FEED` | `ACK FEED` then later `EVT FEED` | Dispense a pellet (`fed3.Feed()`). ACK is sent **before** the motor runs (hub stress test). |
@@ -74,13 +74,15 @@ With the FED plugged in USB and a serial monitor (or `screen` / `minicom`) at 96
 
 ```
 HELLO A
-SET_TIME 1733068800
+SET_TIME 2026 12 1 10 5 0
 SET prob_left 80
 SET prob_right 20
 STATUS
 START
 STOP
 ```
+
+`SET_TIME` uses the Pi’s local timezone (ensure the Pi clock/TZ is correct, e.g. `timedatectl`).
 
 ### Pi / host tester script
 
@@ -115,14 +117,7 @@ On macOS, ports often look like `/dev/cu.usbmodem…`. Prefer `/dev/serial/by-id
 
 ## Hardware notes (Open Ephys FED3.2)
 
-These devices use a single USB-C port (data + charge) and an onboard power jumper **J2**:
-
-| Using a battery? | J2 |
-|------------------|-----|
-| **Yes** | **Remove** jumper |
-| **No** (USB-only) | **Insert** jumper |
-
-Mismatch (e.g. battery removed without inserting J2) can cause brownouts, **Check SD Card!** / red NeoPixel wipe, and serial timeouts even though the USB port still enumerates. Prefer batteries installed + J2 removed for normal operation; use a powered USB hub when running two FEDs from a Pi.
+Run with **batteries installed** and both FEDs on a **powered USB hub** (own wall supply). FED3.2 uses a single USB-C for data + charge; motor current plus charging is enough to brown out Pi USB ports and drop serial (and even other devices on the same bus).
 
 ## Dual-device notes
 
@@ -134,7 +129,9 @@ Mismatch (e.g. battery removed without inserting J2) can cause brownouts, **Chec
 
 ## Example rules
 
-See [`rules/example.yaml`](rules/example.yaml) for a mirrored independent pair. The Pi software will interpret these; the sketch does not read YAML.
+See [`rules/example.yaml`](rules/example.yaml) and [`rules/README.md`](rules/README.md). The Pi software will interpret these; the sketch does not read YAML.
+
+Session **stop** (in rules) may be `none`, `total_pellets`, or `reversals`, with `scope: each` or `either` for the dual-FED pair.
 
 ## License
 

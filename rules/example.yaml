@@ -5,6 +5,20 @@ session:
   sync_start: true
   sync_stop: true
 
+  # When to auto-STOP both FEDs (Pi watches EVT / counters).
+  # condition:
+  #   none            — no auto-stop; operator ends the session
+  #   total_pellets   — stop after `value` pellets
+  #   reversals       — stop after `value` probability block switches
+  #                     (EVT BLOCK_SWITCH / pelletsToSwitch boundaries)
+  # scope (only when condition is not none):
+  #   each   — require every device to reach `value`, then stop both
+  #   either — stop both as soon as any device reaches `value`
+  stop:
+    condition: none       # none | total_pellets | reversals
+    value: null           # integer; required if condition != none
+    scope: each           # each | either
+
 devices:
   fed_a:
     role: A
@@ -24,6 +38,5 @@ devices:
       timeoutIncorrect: 10
       allowBlockRepeat: false
 
-# Future: block policies, scheduled SET commands, etc.
 coordination:
   mode: independent

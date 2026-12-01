@@ -18,7 +18,7 @@
     START                 -> ACK START
     STOP                  -> ACK STOP
     STATUS                -> STATUS ...
-    SET_TIME <unix>       -> ACK SET_TIME <unix>
+    SET_TIME Y M D h m s  -> ACK SET_TIME Y M D h m s   (Pi local wall clock)
     SET <key> <value>     -> ACK SET <key> <value>
     GET <key>             -> GET <key> <value>
     FEED                  -> ACK FEED, then motor dispense; EVT FEED when done
@@ -274,16 +274,29 @@ void handleCommand(String line) {
   }
 
   if (cmd == "SET_TIME") {
-    // Expect Unix seconds since 1970-01-01 UTC
-    unsigned long ts = rest.toInt();
-    if (rest.length() == 0 || ts < 1000000000UL) {  // rough sanity: after ~2001
-      Serial.println(F("ERR SET_TIME invalid"));
+    // Pi local wall clock: SET_TIME YYYY MM DD HH MM SS
+    // Stored on the RTC as lab-local time (FED convention), not UTC.
+    int y = 0, mo = 0, d = 0, h = 0, mi = 0, s = 0;
+    int n = sscanf(rest.c_str(), "%d %d %d %d %d %d", &y, &mo, &d, &h, &mi, &s);
+    if (n != 6 || y < 2020 || y > 2099 || mo < 1 || mo > 12 || d < 1 || d > 31 ||
+        h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 59) {
+      Serial.println(F("ERR SET_TIME usage: SET_TIME YYYY MM DD HH MM SS"));
       signalAck(false);
       return;
     }
-    rtc.adjust(DateTime(ts));
+    rtc.adjust(DateTime(y, mo, d, h, mi, s));
     Serial.print(F("ACK SET_TIME "));
-    Serial.println(ts);
+    Serial.print(y);
+    Serial.print(' ');
+    Serial.print(mo);
+    Serial.print(' ');
+    Serial.print(d);
+    Serial.print(' ');
+    Serial.print(h);
+    Serial.print(' ');
+    Serial.print(mi);
+    Serial.print(' ');
+    Serial.println(s);
     signalAck(true);
     return;
   }

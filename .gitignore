@@ -16,6 +16,9 @@ __pycache__/
 venv/
 .env
 
+# Pi-local port bindings (machine specific; see pi/devices.example.yaml)
+pi/devices.yaml
+
 # Editors
 .idea/
 .vscode/

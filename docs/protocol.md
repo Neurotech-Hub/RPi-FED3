@@ -12,7 +12,7 @@ Canonical quick reference also lives in the root [README](../README.md). This fi
 
 1. Open port for FED A and FED B (prefer `/dev/serial/by-id/…`).
 2. `HELLO A` / `HELLO B` — wait for `ACK HELLO`.
-3. `SET_TIME <unix>` on both — align RTC before logging.
+3. `SET_TIME YYYY MM DD HH MM SS` on both — Pi **local** wall clock onto each RTC (lab time). Ensure the Pi timezone is set correctly.
 4. Apply rule-file parameters via `SET …`.
 5. `START` on both (near-simultaneously from the Pi).
 6. Tail `EVT …` lines for monitoring; leave SD CSV as ground truth.
