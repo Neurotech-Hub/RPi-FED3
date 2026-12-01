@@ -2,7 +2,12 @@
 
 YAML files here define session parameters for the Pi control software. The FED sketch does **not** read these files; the Pi translates them into serial `SET` / `START` / `STOP` commands.
 
-See [`example.yaml`](example.yaml) for a full template.
+| File | Role |
+|------|------|
+| [`example.yaml`](example.yaml) | Template in git |
+| `active.yaml` | Runtime file the web UI reads/writes (**gitignored**). Created from the example on first launch. |
+
+Do not edit `example.yaml` on the Pi for experiments — that makes `git pull` conflict.
 
 ## Coordination mode
 

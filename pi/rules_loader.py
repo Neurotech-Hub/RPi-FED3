@@ -9,7 +9,24 @@ from typing import Any, Dict, List, Optional, Tuple
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_RULES_PATH = REPO_ROOT / "rules" / "example.yaml"
+EXAMPLE_RULES_PATH = REPO_ROOT / "rules" / "example.yaml"
+# Runtime file (gitignored). The web UI reads/writes this so `git pull` stays clean.
+DEFAULT_RULES_PATH = REPO_ROOT / "rules" / "active.yaml"
+
+
+def ensure_active_rules(path: Path = DEFAULT_RULES_PATH) -> Path:
+    """
+    Make sure the runtime rules file exists.
+
+    If `path` is missing and equals the default active.yaml, copy from example.yaml.
+    """
+    if path.exists():
+        return path
+    if path.resolve() == DEFAULT_RULES_PATH.resolve() and EXAMPLE_RULES_PATH.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(EXAMPLE_RULES_PATH.read_text())
+        return path
+    raise FileNotFoundError(f"Rules file not found: {path}")
 
 STOP_CONDITIONS = ("none", "total_pellets", "reversals")
 STOP_SCOPES = ("each", "either")
@@ -184,6 +201,7 @@ def validate(data: Any) -> Tuple[Optional[Rules], List[str]]:
 def load_rules(path: Path = DEFAULT_RULES_PATH) -> Rules:
     """Load + validate. Raises RulesError with line-aware YAML errors or field problems."""
     try:
+        ensure_active_rules(path)
         text = path.read_text()
     except OSError as exc:
         raise RulesError([f"cannot read {path}: {exc}"]) from exc
@@ -224,8 +242,9 @@ def save_rules(rules: Rules, path: Path = DEFAULT_RULES_PATH) -> None:
         },
     }
     header = (
-        "# Dual-FED Bandit rules (written by the web UI; see rules/README.md).\n"
-        "# Hand-edit comments are not preserved when saved from the editor.\n\n"
+        "# Dual-FED Bandit rules (runtime file; see rules/README.md).\n"
+        "# Written by the web UI. Prefer editing via the UI so git pull stays clean.\n"
+        "# Template in the repo: rules/example.yaml\n\n"
     )
     path.write_text(header + yaml.safe_dump(data, sort_keys=False))
 

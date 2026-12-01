@@ -10,7 +10,7 @@ Coordinate two [FED3](https://github.com/KravitzLabDevices/FED3) devices running
 - **Independent FEDs** — each device runs its own Bandit loop and SD logging.
 - **Pi owns parameters** — start/stop, RTC time, and task variables are set over serial.
 - **Always paired** — sessions are intended to start and stop together (enforced by the Pi).
-- **Rules, not GUI** — experiment behavior will live in simple YAML rule files (`rules/`). Mirrored schedules are just opposite initial probs in the rules file, not firmware coupling.
+- **Rules + web UI** — experiment behavior lives in YAML (`rules/`); operators use the Pi web UI. Optional `mirror_b` derives B from A (swapped probs + shared params).
 - **Native SD logging stays** — serial events are for monitoring/coordination; CSV on the FED is the scientific record.
 
 ```
@@ -45,8 +45,32 @@ Baud: **9600**. Commands are single lines, newline-terminated. Replies are singl
 |---------|-------|-------|
 | `HELLO [role]` | `ACK HELLO role=… fed=… sketch=RPi-Bandit` | Optional role (`A` / `B`). Blue LED + tone on success. |
 | `PING` | `PONG` | Liveness check |
-| `START` | `ACK START` | Begin accepting pokes / running Bandit logic |
+| `START` | `ACK START` | Begin accepting pokes / running Bandit logic (also clears on-device block pellet counter) |
 | `STOP` | `ACK STOP` | Idle; still accepts serial commands |
+
+### Sketch session / Bandit flow
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle: boot
+  idle --> running: START
+  running --> idle: STOP
+```
+
+Idle still accepts serial (`HELLO`, `SET`, `FEED`, …). Running runs Bandit poke logic.
+
+```mermaid
+flowchart TD
+  waitPoke[Wait_for_poke] -->|Left_or_Right| logPoke[Log_poke]
+  logPoke --> roll[Random_vs_prob]
+  roll -->|reward| feed[CS_and_Feed]
+  roll -->|miss| timeout[Error_tone_and_Timeout]
+  feed --> count[Increment_block_pellets]
+  count -->|hit_pelletsToSwitch| switch[Block_switch_EVT]
+  switch --> waitPoke
+  count -->|not_yet| waitPoke
+  timeout --> waitPoke
+```
 | `STATUS` | `STATUS role=… running=… prob_left=…` | Snapshot of key state |
 | `SET_TIME YYYY MM DD HH MM SS` | `ACK SET_TIME …` | Sets PCF8523 RTC to the Pi’s **local** wall clock (lab time, not UTC) |
 | `SET <key> <value>` | `ACK SET …` | See keys below |
@@ -129,7 +153,7 @@ Run with **batteries installed** and both FEDs on a **powered USB hub** (own wal
 
 ## Example rules
 
-See [`rules/example.yaml`](rules/example.yaml) and [`rules/README.md`](rules/README.md). The Pi software will interpret these; the sketch does not read YAML.
+See [`rules/example.yaml`](rules/example.yaml) (template) and [`rules/README.md`](rules/README.md). The web UI uses a local **`rules/active.yaml`** (gitignored) so experiment edits do not block `git pull`.
 
 Session **stop** (in rules) may be `none`, `total_pellets`, or `reversals`, with `scope: each` or `either` for the dual-FED pair.
 

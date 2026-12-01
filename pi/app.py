@@ -3,7 +3,7 @@
 RPi-FED3 web UI: bind/identify FEDs, edit rules, start/stop and monitor a session.
 
   python3 app.py                 # http://<pi-address>:8080
-  python3 app.py --port 8000 --rules ../rules/example.yaml
+  python3 app.py --port 8000 --rules ../rules/active.yaml
 
 No authentication: run on a trusted lab network only.
 

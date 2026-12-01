@@ -20,6 +20,18 @@ Canonical quick reference also lives in the root [README](../README.md). This fi
 
 Until `START`, the sketch still runs `fed3.run()` (display/time) but ignores poke-driven Bandit logic.
 
+```mermaid
+flowchart TD
+  open[Open_serial] --> hello[HELLO]
+  hello --> setTime[SET_TIME]
+  setTime --> setParams[SET_params]
+  setParams --> start[START]
+  start --> events[EVT_stream]
+  events --> stop[STOP]
+```
+
+`START` also clears the on-device block pellet counter so a leftover count cannot fire an immediate `EVT BLOCK_SWITCH`.
+
 ## Motor / hub stress (`FEED`)
 
 `FEED` is available anytime (session need not be started). Sequence:

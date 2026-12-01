@@ -19,6 +19,9 @@ venv/
 # Pi-local port bindings (machine specific; see pi/devices.example.yaml)
 pi/devices.yaml
 
+# Runtime rules (web UI writes here; template is rules/example.yaml)
+rules/active.yaml
+
 # Editors
 .idea/
 .vscode/

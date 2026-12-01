@@ -54,10 +54,12 @@ Run with **batteries installed** and both FEDs on a **powered USB hub** (own wal
 ```bash
 cd pi
 python3 app.py                       # serves on port 8080
-python3 app.py --port 8000 --rules ../rules/example.yaml
+python3 app.py --port 8000           # optional port
 ```
 
 Open `http://<pi-address>:8080` (e.g. `http://raspberrypi.local:8080`) from any browser on the same network. There is **no authentication**: use it on a trusted lab network only.
+
+Rules are stored in **`rules/active.yaml`** (gitignored). On first launch the app copies [`rules/example.yaml`](../rules/example.yaml) there if needed, so editing rules in the UI does not dirty the git checkout and `git pull` stays clean.
 
 The page has four parts:
 
@@ -72,9 +74,44 @@ The page has four parts:
 
 Bindings persist in `pi/devices.yaml` (machine-specific, git-ignored; see `devices.example.yaml`). Stable `/dev/serial/by-id/...` paths are used when available. Only detected FED ports can be bound. Before every start, both devices are identified and pinged again.
 
+```mermaid
+flowchart LR
+  unbound[Unbound] -->|Bind_identify_HELLO| pending[Pending_confirm]
+  pending -->|Yes_thats_FED| bound[Bound]
+  pending -->|Cancel| unbound
+  bound -->|Unbind| unbound
+  bound -->|Identify_again| bound
+```
+
+### Session state machine
+
+While the session is not `idle`, bind/rules edits are locked; only **Stop** is available once `running`.
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> starting: Start
+  starting --> running: START_ACKs_ok
+  starting --> idle: preflight_or_SET_failed
+  running --> stopping: Stop_or_rules_or_link_lost
+  stopping --> idle: STOP_sent
+```
+
 ### Starting and monitoring a session
 
-Start runs pre-flight (identify + ping both), sends local time (`SET_TIME`) and each device's `initial` parameters from the rules, then sends `START` to both. While running, device and rules controls are locked; only **Stop** is available.
+Start runs pre-flight (identify + ping both), sends local time (`SET_TIME`) and each device's `initial` parameters from the rules, then sends `START` to both.
+
+```mermaid
+flowchart TD
+  startBtn[Start_clicked] --> preflight[Identify_and_PING_A_and_B]
+  preflight --> apply[SET_TIME_and_SET_params]
+  apply --> startBoth[START_A_and_B]
+  startBoth --> monitor[Monitor_EVTs_and_counters]
+  monitor -->|operator_Stop| stopBoth[STOP_both]
+  monitor -->|rules_stop_met| stopBoth
+  monitor -->|link_lost| stopBoth
+  stopBoth --> idle[Back_to_idle]
+```
 
 - The rules `session.stop` condition (`total_pellets` / `reversals`, scope `each` / `either`) stops both automatically. With `sync_stop: false`, each device stops individually when it reaches the value.
 - If a FED is mid-dispense, `STOP` is queued on its serial line and applies when it finishes.
@@ -82,7 +119,16 @@ Start runs pre-flight (identify + ping both), sends local time (`SET_TIME`) and 
 
 ### Rules editing
 
-Rules live in YAML under [`../rules/`](../rules/README.md). Edit them in the web form, or hand-edit and use **Reload from file**. Saving from the form rewrites the file, so hand-written comments are not preserved.
+Runtime rules: **`../rules/active.yaml`** (local only). Template in git: [`../rules/example.yaml`](../rules/example.yaml). Edit via the web form, or hand-edit `active.yaml` and use **Reload from file**. Saving from the form rewrites `active.yaml` (comments are not preserved).
+
+If an older install edited `example.yaml` and `git pull` asks to merge, move your changes aside then reset the tracked file:
+
+```bash
+cd ~/RPi-FED3
+cp rules/example.yaml rules/active.yaml   # keep your edits as the runtime file
+git checkout -- rules/example.yaml
+git pull
+```
 
 ## Low-level tester: `fed_tester.py`
 

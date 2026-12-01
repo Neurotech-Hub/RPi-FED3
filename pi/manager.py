@@ -29,6 +29,7 @@ from rules_loader import (
     DEFAULT_RULES_PATH,
     Rules,
     RulesError,
+    ensure_active_rules,
     form_to_rules,
     load_rules,
     rules_to_form,
@@ -46,7 +47,10 @@ class UserError(Exception):
 
 class Manager:
     def __init__(self, rules_path: Path = DEFAULT_RULES_PATH):
-        self.rules_path = rules_path
+        try:
+            self.rules_path = ensure_active_rules(rules_path)
+        except FileNotFoundError:
+            self.rules_path = rules_path
         self.rules: Optional[Rules] = None
         self.rules_problems: List[str] = []
 
