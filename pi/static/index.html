@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RPi-FED3</title>
+<style>
+  :root { --bg:#f4f5f7; --card:#fff; --ink:#1d2330; --mute:#6b7385; --line:#dfe3ea;
+          --blue:#2563eb; --green:#15803d; --red:#b91c1c; --amber:#b45309; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+         background:var(--bg); color:var(--ink); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:#111827; color:#fff; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  .pill { padding:3px 12px; border-radius:999px; font-weight:600; font-size:13px; background:#374151; }
+  .pill.running { background:var(--green); } .pill.starting,.pill.stopping { background:var(--amber); }
+  main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .card h2 { margin:0 0 10px; font-size:16px; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; }
+  .dev { flex:1 1 320px; border:1px solid var(--line); border-radius:8px; padding:12px; }
+  .dev h3 { margin:0 0 6px; font-size:15px; }
+  .mute { color:var(--mute); } .small { font-size:13px; }
+  .ok { color:var(--green); } .bad { color:var(--red); } .warn { color:var(--amber); }
+  button { font:inherit; padding:7px 14px; border-radius:7px; border:1px solid var(--line);
+           background:#fff; cursor:pointer; }
+  button:hover:not(:disabled) { background:#eef2ff; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
+  button.primary:hover:not(:disabled) { background:#1d4ed8; }
+  button.go { background:var(--green); color:#fff; border-color:var(--green); font-size:16px; padding:10px 22px; }
+  button.go:hover:not(:disabled) { background:#166534; }
+  button.stop { background:var(--red); color:#fff; border-color:var(--red); font-size:16px; padding:10px 22px; }
+  button.stop:hover:not(:disabled) { background:#991b1b; }
+  select, input { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  input[type=number] { width:84px; }
+  .btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .confirm { margin-top:10px; padding:10px; border-radius:8px; background:#eff6ff; border:1px solid #bfdbfe; }
+  .counts { display:flex; gap:24px; margin:6px 0; }
+  .count b { font-size:26px; display:block; line-height:1; } .count span { font-size:12px; color:var(--mute); }
+  pre.summary { margin:0; white-space:pre-wrap; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; }
+  #log { height:300px; overflow:auto; background:#0b1020; color:#d6deeb; border-radius:8px; padding:10px;
+         font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace; }
+  #log .A { color:#7dd3fc; } #log .B { color:#fcd34d; } #log .warn { color:#fca5a5; } #log .info { color:#9ca3af; }
+  .grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+  fieldset { border:1px solid var(--line); border-radius:8px; margin:0; padding:10px 12px; }
+  legend { font-weight:600; padding:0 6px; }
+  label.f { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:6px 0; }
+  .errors { margin-top:10px; padding:10px; background:#fef2f2; border:1px solid #fecaca; border-radius:8px; color:var(--red); }
+  .errors ul { margin:4px 0 0 18px; padding:0; }
+  #toast { position:fixed; right:16px; bottom:16px; padding:10px 16px; border-radius:8px; color:#fff;
+           background:#111827; display:none; max-width:420px; z-index:10; }
+  #toast.err { background:var(--red); }
+</style>
+</head>
+<body>
+<header>
+  <h1>RPi-FED3</h1>
+  <span id="statePill" class="pill">idle</span>
+  <span id="stateNote" class="small" style="color:#cbd5e1"></span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Session</h2>
+    <div class="counts" id="counts"></div>
+    <div class="btns">
+      <button id="startBtn" class="go">Start session</button>
+      <button id="stopBtn" class="stop" disabled>Stop session</button>
+      <span id="startHint" class="small mute" style="align-self:center"></span>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Devices</h2>
+    <p class="small mute" style="margin-top:0">Bind each physical FED to a role. <b>Identify</b> makes that FED flash <b>blue</b> and beep so you can see which one it is.</p>
+    <div class="row" id="devices"></div>
+    <div class="btns"><button id="pingBtn">Ping both</button></div>
+  </section>
+
+  <section class="card">
+    <h2>Rules <span class="small mute" id="rulesPath"></span></h2>
+    <div id="rulesErrors"></div>
+    <pre class="summary" id="rulesSummary"></pre>
+    <div class="btns">
+      <button id="editRulesBtn">Edit rules</button>
+      <button id="reloadRulesBtn">Reload from file</button>
+    </div>
+    <div id="rulesEditor" style="display:none; margin-top:14px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Event log</h2>
+    <div id="log"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+let S = null;               // latest /api/state
+let lastEventId = 0;
+let editing = false;
+const $ = (id) => document.getElementById(id);
+
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.className = err ? 'err' : '';
+  t.style.display = 'block'; clearTimeout(toast.h);
+  toast.h = setTimeout(() => t.style.display = 'none', err ? 7000 : 3000);
+}
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok || j.ok === false) { const e = new Error(j.error || r.statusText); e.data = j; throw e; }
+  return j;
+}
+async function act(path, body, okMsg) {
+  try { const j = await api(path, body === undefined ? {} : body); if (okMsg) toast(okMsg); refresh(); return j; }
+  catch (e) { toast(e.message, true); refresh(); throw e; }
+}
+
+// ---------- state rendering ----------
+function renderHeader() {
+  const p = $('statePill'); p.textContent = S.state; p.className = 'pill ' + S.state;
+  $('stateNote').textContent = S.state === 'running' ? 'Started ' + new Date(S.started_at * 1000).toLocaleTimeString()
+    : (S.stop_reason ? 'Last stop: ' + S.stop_reason : '');
+}
+
+function renderCounts() {
+  $('counts').innerHTML = ['A', 'B'].map(r => {
+    const d = S.devices[r];
+    return `<div class="count"><b>${d.pellets}</b><span>FED ${r} pellets</span></div>
+            <div class="count"><b>${d.reversals}</b><span>FED ${r} reversals</span></div>`;
+  }).join('');
+  const busy = S.state !== 'idle';
+  const bound = ['A', 'B'].every(r => S.devices[r].port);
+  $('startBtn').disabled = busy || !bound || !S.rules.ok;
+  $('stopBtn').disabled = S.state !== 'running';
+  $('startHint').textContent = busy ? '' : !bound ? 'Bind both A and B first.'
+    : !S.rules.ok ? 'Fix the rules first.' : '';
+}
+
+let deviceSig = '';
+function renderDevices() {
+  const busy = S.state !== 'idle';
+  const sig = JSON.stringify([S.candidates, S.devices, busy]);
+  if (sig === deviceSig) return;
+  // don't rebuild while the operator is using a dropdown
+  if (document.activeElement && document.activeElement.tagName === 'SELECT' &&
+      $('devices').contains(document.activeElement)) return;
+  const prevSel = {};
+  ['A', 'B'].forEach(r => { const el = $('sel' + r); if (el) prevSel[r] = el.value; });
+  deviceSig = sig;
+  $('devices').innerHTML = ['A', 'B'].map(r => {
+    const d = S.devices[r];
+    const status = !d.port ? '<span class="mute">unbound</span>'
+      : d.present ? '<span class="ok">present</span>' : '<span class="bad">MISSING (unplugged?)</span>';
+    const ident = d.identified ? ' &middot; <span class="ok">identified</span>' : '';
+    const sel = prevSel[r] || d.pending_port || d.port || '';
+    const opts = S.candidates.map(c =>
+      `<option value="${c.path}" ${c.path === sel ? 'selected' : ''}>${c.path}${c.stable ? '' : ' (no stable id)'}</option>`).join('')
+      || '<option value="">(no devices detected)</option>';
+    const confirmBox = d.pending_port ? `
+      <div class="confirm">
+        <b>Look at the FEDs:</b> the one you just identified should be flashing <b>blue</b> and beeping.
+        <div class="small mute">${d.pending_port}</div>
+        <div class="btns">
+          <button class="primary" onclick="act('/api/bind/confirm',{role:'${r}',port:'${d.pending_port}'},'Bound ${r}')">Yes, that's FED ${r}</button>
+          <button onclick="act('/api/bind/cancel',{role:'${r}'})">Cancel</button>
+        </div>
+      </div>` : '';
+    return `<div class="dev">
+      <h3>FED ${r}</h3>
+      <div>${d.port || '&mdash;'}</div>
+      <div class="small">${status}${ident}</div>
+      <div class="btns">
+        <select id="sel${r}" ${busy ? 'disabled' : ''}>${opts}</select>
+        <button ${busy ? 'disabled' : ''} onclick="bindIdentify('${r}')">Bind / identify selected</button>
+      </div>
+      <div class="btns">
+        <button ${busy || !d.port ? 'disabled' : ''} onclick="act('/api/identify',{role:'${r}'},'FED ${r} should be flashing blue')">Identify ${r}</button>
+        <button ${busy || !d.port ? 'disabled' : ''} onclick="if(confirm('Unbind ${r}?'))act('/api/unbind',{role:'${r}'})">Unbind</button>
+      </div>
+      ${confirmBox}
+    </div>`;
+  }).join('');
+}
+
+async function bindIdentify(role) {
+  const port = $('sel' + role).value;
+  if (!port) { toast('No device selected', true); return; }
+  try { await api('/api/bind/identify', {role, port}); toast('Check which FED is flashing blue'); }
+  catch (e) { toast(e.message, true); }
+  deviceSig = ''; refresh();
+}
+
+function renderRules() {
+  $('rulesPath').textContent = S.rules.path;
+  const errs = S.rules.problems || [];
+  $('rulesErrors').innerHTML = errs.length ? `<div class="errors"><b>Rules file problem${errs.length > 1 ? 's' : ''}:</b>
+      <ul>${errs.map(e => `<li>${e}</li>`).join('')}</ul>${S.rules.loaded ? '<div class="small">Showing last good rules; Start is disabled until fixed.</div>' : ''}</div>` : '';
+  $('rulesSummary').textContent = S.rules.summary || '(no valid rules loaded)';
+  $('editRulesBtn').disabled = !S.rules.form || S.state !== 'idle';
+  $('reloadRulesBtn').disabled = S.state !== 'idle';
+}
+
+function render() { renderHeader(); renderCounts(); renderDevices(); renderRules(); }
+
+async function refresh() {
+  try { S = await (await fetch('/api/state')).json(); render(); } catch (e) { /* offline: retry */ }
+}
+
+// ---------- events ----------
+async function pollEvents() {
+  try {
+    const j = await (await fetch('/api/events?since=' + lastEventId)).json();
+    if (j.events.length) {
+      const log = $('log'); const stick = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+      for (const e of j.events) {
+        const d = document.createElement('div');
+        d.className = e.kind === 'warn' ? 'warn' : (e.kind === 'info' ? 'info' : e.role);
+        d.textContent = `[${e.t}] ${e.role ? e.role + ': ' : ''}${e.text}`;
+        log.appendChild(d); lastEventId = e.id;
+      }
+      while (log.childElementCount > 600) log.removeChild(log.firstChild);
+      if (stick) log.scrollTop = log.scrollHeight;
+    } else if (S && S.last_event_id < lastEventId) {   // server cleared the log (new session)
+      lastEventId = 0; $('log').innerHTML = '';
+    }
+  } catch (e) {}
+}
+
+// ---------- session buttons ----------
+$('startBtn').onclick = async () => {
+  if (!S) return;
+  if (!confirm('Start session?\n\n' + S.rules.summary)) return;
+  $('startBtn').disabled = true; toast('Starting (identify, set time, apply parameters)...');
+  lastEventId = 0; $('log').innerHTML = '';
+  try { await api('/api/start', {}); toast('Session running'); }
+  catch (e) { toast(e.message, true); }
+  refresh();
+};
+$('stopBtn').onclick = () => act('/api/stop', {}, 'Stopping...');
+$('pingBtn').onclick = async () => {
+  try {
+    const j = await api('/api/ping', {});
+    toast(['A', 'B'].map(r => `${r}: ${j.result[r].ok ? 'PONG ' + j.result[r].ms + ' ms' : j.result[r].error}`).join('   '),
+          !['A', 'B'].every(r => j.result[r].ok));
+  } catch (e) { toast(e.message, true); }
+  refresh();
+};
+
+// ---------- rules ----------
+$('reloadRulesBtn').onclick = async () => {
+  try { const j = await api('/api/rules/reload', {}); toast(j.valid ? 'Rules reloaded' : 'Rules file has errors', !j.valid); }
+  catch (e) { toast(e.message, true); }
+  refresh();
+};
+
+const num = (id) => { const v = $(id).value.trim(); return v === '' ? null : Number(v); };
+
+$('editRulesBtn').onclick = () => {
+  const f = S.rules.form; editing = true;
+  const dev = (r) => { const p = f.devices[r]; return `
+    <fieldset><legend>FED ${r}</legend>
+      <label class="f">prob_left (0-100) <input type="number" id="${r}_pl" min="0" max="100" value="${p.prob_left}"></label>
+      <label class="f">prob_right (0-100) <input type="number" id="${r}_pr" min="0" max="100" value="${p.prob_right}"></label>
+      <label class="f">pelletsToSwitch <input type="number" id="${r}_ps" min="1" value="${p.pelletsToSwitch}"></label>
+      <label class="f">timeoutIncorrect (s) <input type="number" id="${r}_to" min="0" value="${p.timeoutIncorrect}"></label>
+      <label class="f">allowBlockRepeat <input type="checkbox" id="${r}_br" ${p.allowBlockRepeat ? 'checked' : ''}></label>
+    </fieldset>`; };
+  $('rulesEditor').style.display = 'block';
+  $('rulesEditor').innerHTML = `
+    <div class="grid2">
+      <fieldset><legend>Stop condition</legend>
+        <label class="f">condition
+          <select id="stopCond">
+            ${['none', 'total_pellets', 'reversals'].map(c => `<option ${f.stop.condition === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select></label>
+        <label class="f">value <input type="number" id="stopVal" min="1" value="${f.stop.value ?? ''}"></label>
+        <label class="f">scope
+          <select id="stopScope">${['each', 'either'].map(c => `<option ${f.stop.scope === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+        <div class="small mute">each = every FED must reach the value; either = first FED to reach it stops both.</div>
+      </fieldset>
+      <fieldset><legend>Sync</legend>
+        <label class="f">sync_start <input type="checkbox" id="syncStart" ${f.sync_start ? 'checked' : ''}></label>
+        <label class="f">sync_stop <input type="checkbox" id="syncStop" ${f.sync_stop ? 'checked' : ''}></label>
+        <div class="small mute">sync_start is reserved (START always goes to both back-to-back). sync_stop off: each FED stops on its own when it reaches the stop value.</div>
+      </fieldset>
+      ${dev('A')}${dev('B')}
+    </div>
+    <div class="btns">
+      <button class="primary" onclick="saveRules()">Save rules</button>
+      <button onclick="mirrorBtoA()">Set B to mirror A</button>
+      <button onclick="closeEditor()">Close</button>
+    </div>
+    <div id="editorErrors"></div>`;
+};
+function closeEditor() { editing = false; $('rulesEditor').style.display = 'none'; $('rulesEditor').innerHTML = ''; }
+function mirrorBtoA() { $('B_pl').value = $('A_pr').value; $('B_pr').value = $('A_pl').value; }
+async function saveRules() {
+  const dev = (r) => ({ prob_left: num(r + '_pl'), prob_right: num(r + '_pr'), pelletsToSwitch: num(r + '_ps'),
+                        timeoutIncorrect: num(r + '_to'), allowBlockRepeat: $(r + '_br').checked });
+  const form = { sync_start: $('syncStart').checked, sync_stop: $('syncStop').checked,
+                 stop: { condition: $('stopCond').value, value: $('stopCond').value === 'none' ? null : num('stopVal'),
+                         scope: $('stopScope').value },
+                 devices: { A: dev('A'), B: dev('B') } };
+  try { await api('/api/rules', form); toast('Rules saved'); closeEditor(); }
+  catch (e) {
+    const probs = (e.data && e.data.problems) || [e.message];
+    $('editorErrors').innerHTML = `<div class="errors"><b>Not saved:</b><ul>${probs.map(p => `<li>${p}</li>`).join('')}</ul></div>`;
+  }
+  refresh();
+}
+
+refresh(); pollEvents();
+setInterval(refresh, 1500);
+setInterval(pollEvents, 1000);
+</script>
+</body>
+</html>

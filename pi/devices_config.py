@@ -40,7 +40,7 @@ def save_devices(bindings: Dict[str, Optional[str]], path: Path = DEFAULT_PATH) 
         }
     }
     header = (
-        "# Persisted FED role -> serial port bindings (managed by run.py).\n"
+        "# Persisted FED role -> serial port bindings (managed by the web UI).\n"
         "# Prefer /dev/serial/by-id/... paths on the Pi.\n"
     )
     path.write_text(header + yaml.safe_dump(out, sort_keys=False))

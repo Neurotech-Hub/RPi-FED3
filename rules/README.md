@@ -74,5 +74,5 @@ Pellet and reversal counts are tracked by the Pi from serial events (`EVT LEFT/R
 
 | Key | Meaning |
 |-----|---------|
-| `sync_start` | Pi sends `START` to both FEDs together |
+| `sync_start` | Reserved. `START` is always sent to both FEDs back-to-back, each waiting for its ACK |
 | `sync_stop` | Pi sends `STOP` to both together (rules stop or operator) |

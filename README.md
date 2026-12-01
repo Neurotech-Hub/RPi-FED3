@@ -3,7 +3,7 @@
 Coordinate two [FED3](https://github.com/KravitzLabDevices/FED3) devices running a Bandit task from a Raspberry Pi 4 over USB serial.
 
 **Author:** Matt Gaidica ([gaidica@wustl.edu](mailto:gaidica@wustl.edu)) — [Neurotech Hub](https://neurotechhub.wustl.edu/)  
-**Status:** firmware sketch and Pi controller (`pi/run.py`) working; see [`pi/README.md`](pi/README.md).
+**Status:** firmware sketch and Pi web UI (`pi/app.py`) working; see [`pi/README.md`](pi/README.md).
 
 ## Design
 
@@ -26,7 +26,7 @@ Coordinate two [FED3](https://github.com/KravitzLabDevices/FED3) devices running
 |------|---------|
 | `firmware/RPi-Bandit/` | Arduino sketch to flash onto each FED3 |
 | `rules/` | Experiment rule files (YAML) |
-| `pi/` | Operator controller `run.py` (bind/identify devices, rules, start/monitor) and `fed_tester.py` — see [`pi/README.md`](pi/README.md) |
+| `pi/` | Web UI `app.py` (bind/identify devices, rules, start/monitor) and `fed_tester.py` debug tool — see [`pi/README.md`](pi/README.md) |
 | `docs/` | Protocol and run notes *(expanding)* |
 
 ## Prerequisites (flashing the sketch)

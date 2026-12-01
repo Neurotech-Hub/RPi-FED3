@@ -1,7 +1,7 @@
 """
 Shared USB-serial helpers for RPi-Bandit FED3 sketches.
 
-Used by fed_tester.py and run.py.
+Used by fed_tester.py and the web UI (manager.py).
 """
 
 from __future__ import annotations

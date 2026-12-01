@@ -1,4 +1,4 @@
-# Copy to devices.yaml, or let run.py create it via the Bind menu.
+# Copy to devices.yaml, or let the web UI create it when you bind devices.
 devices:
   A:
     port: /dev/serial/by-id/usb-Example_FED3_A-if00

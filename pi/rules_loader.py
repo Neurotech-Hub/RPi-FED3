@@ -195,10 +195,46 @@ def save_rules(rules: Rules, path: Path = DEFAULT_RULES_PATH) -> None:
         "coordination": {"mode": rules.coordination_mode},
     }
     header = (
-        "# Dual-FED Bandit rules (written by run.py; see rules/README.md).\n"
+        "# Dual-FED Bandit rules (written by the web UI; see rules/README.md).\n"
         "# Hand-edit comments are not preserved when saved from the editor.\n\n"
     )
     path.write_text(header + yaml.safe_dump(data, sort_keys=False))
+
+
+def rules_to_form(rules: Rules) -> Dict[str, Any]:
+    """Flat JSON-friendly structure for the web rules editor."""
+    return {
+        "sync_start": rules.sync_start,
+        "sync_stop": rules.sync_stop,
+        "stop": {
+            "condition": rules.stop.condition,
+            "value": rules.stop.value,
+            "scope": rules.stop.scope,
+        },
+        "devices": {role: dict(rules.initial[role]) for role in ("A", "B")},
+    }
+
+
+def form_to_rules(form: Any) -> Tuple[Optional[Rules], List[str]]:
+    """Validate a web-editor payload (same schema as rules_to_form). Returns (Rules, problems)."""
+    if not isinstance(form, dict):
+        return None, ["request body must be a JSON object"]
+    devices = form.get("devices")
+    if not isinstance(devices, dict):
+        return None, ["devices: missing"]
+    data = {
+        "session": {
+            "sync_start": form.get("sync_start"),
+            "sync_stop": form.get("sync_stop"),
+            "stop": form.get("stop") or {},
+        },
+        "devices": {
+            "fed_a": {"role": "A", "initial": devices.get("A")},
+            "fed_b": {"role": "B", "initial": devices.get("B")},
+        },
+        "coordination": {"mode": "independent"},
+    }
+    return validate(data)
 
 
 def summarize(rules: Rules) -> str:
