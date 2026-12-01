@@ -1,0 +1,22 @@
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Arduino / build
+build/
+*.hex
+*.elf
+*.bin
+
+# Python (future pi/)
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Editors
+.idea/
+.vscode/
+*.code-workspace

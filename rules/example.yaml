@@ -1,0 +1,29 @@
+# Example dual-FED Bandit rules (independent devices; Pi owns parameters).
+# The Pi control software will load files like this; firmware does not parse YAML.
+
+session:
+  sync_start: true
+  sync_stop: true
+
+devices:
+  fed_a:
+    role: A
+    initial:
+      prob_left: 80
+      prob_right: 20
+      pelletsToSwitch: 30
+      timeoutIncorrect: 10
+      allowBlockRepeat: false
+  fed_b:
+    role: B
+    # Mirrored schedule via rules — both FEDs still run independently.
+    initial:
+      prob_left: 20
+      prob_right: 80
+      pelletsToSwitch: 30
+      timeoutIncorrect: 10
+      allowBlockRepeat: false
+
+# Future: block policies, scheduled SET commands, etc.
+coordination:
+  mode: independent
