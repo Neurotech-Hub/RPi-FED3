@@ -22,6 +22,9 @@ pi/devices.yaml
 # Runtime rules (web UI writes here; template is rules/example.yaml)
 rules/active.yaml
 
+# Local web UI log from launch-ui.sh
+pi/.app.log
+
 # Editors
 .idea/
 .vscode/

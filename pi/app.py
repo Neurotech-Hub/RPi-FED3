@@ -18,6 +18,7 @@ from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
 
+from git_ops import git_pull, git_status_summary
 from manager import Manager, UserError
 from rules_loader import DEFAULT_RULES_PATH
 
@@ -109,6 +110,40 @@ def create_app(manager: Manager) -> Flask:
     def stop():
         manager.request_stop()
         return ok()
+
+    # ---- git ----
+    @app.get("/api/git/status")
+    def git_status():
+        return jsonify(git_status_summary())
+
+    @app.post("/api/git/pull")
+    def git_pull_route():
+        if manager.state != "idle":
+            return fail(f"Cannot git pull while session is {manager.state}", 409)
+        try:
+            result = git_pull()
+        except Exception as exc:  # noqa: BLE001
+            return fail(f"git pull failed: {exc}", 500)
+        if not result.get("ok"):
+            return fail(result.get("output") or "git pull failed", 400, **result)
+
+        # Pick up template/tooling changes that only affect rules reload.
+        manager.reload_rules()
+        manager.log(
+            "info",
+            "git pull: "
+            + (
+                f"updated {result.get('before')} → {result.get('after')}"
+                if result.get("changed")
+                else "already up to date"
+            ),
+        )
+        if result.get("restart_required"):
+            manager.log(
+                "warn",
+                "Code changed — restart the web app (Desktop icon or Ctrl+C and relaunch) to load it.",
+            )
+        return jsonify(result)
 
     return app
 

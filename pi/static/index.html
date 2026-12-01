@@ -12,6 +12,9 @@
          background:var(--bg); color:var(--ink); }
   header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:#111827; color:#fff; }
   header h1 { font-size:18px; margin:0; font-weight:600; }
+  header .spacer { flex:1; }
+  header .gitbtn { background:#374151; color:#fff; border-color:#4b5563; }
+  header .gitbtn:hover:not(:disabled) { background:#4b5563; }
   .pill { padding:3px 12px; border-radius:999px; font-weight:600; font-size:13px; background:#374151; }
   .pill.running { background:var(--green); } .pill.starting,.pill.stopping { background:var(--amber); }
   main { max-width:1100px; margin:0 auto; padding:16px; display:grid; gap:16px; }
@@ -60,6 +63,9 @@
   <h1>RPi-FED3</h1>
   <span id="statePill" class="pill">idle</span>
   <span id="stateNote" class="small" style="color:#cbd5e1"></span>
+  <span class="spacer"></span>
+  <span id="gitHead" class="small" style="color:#9ca3af"></span>
+  <button id="gitPullBtn" class="gitbtn" title="git pull --ff-only (session must be idle)">Git Pull</button>
 </header>
 
 <main>
@@ -128,6 +134,7 @@ function renderHeader() {
   const p = $('statePill'); p.textContent = S.state; p.className = 'pill ' + S.state;
   $('stateNote').textContent = S.state === 'running' ? 'Started ' + new Date(S.started_at * 1000).toLocaleTimeString()
     : (S.stop_reason ? 'Last stop: ' + S.stop_reason : '');
+  $('gitPullBtn').disabled = S.state !== 'idle';
 }
 
 function renderCounts() {
@@ -245,6 +252,35 @@ $('startBtn').onclick = async () => {
   refresh();
 };
 $('stopBtn').onclick = () => act('/api/stop', {}, 'Stopping...');
+
+async function refreshGit() {
+  try {
+    const g = await (await fetch('/api/git/status')).json();
+    $('gitHead').textContent = (g.branch && g.head) ? `${g.branch}@${g.head}` : '';
+  } catch (e) { $('gitHead').textContent = ''; }
+}
+$('gitPullBtn').onclick = async () => {
+  if (!S || S.state !== 'idle') { toast('Stop the session before pulling', true); return; }
+  if (!confirm('Run git pull --ff-only on the Pi repo?\n\nLocal rules (active.yaml) and device bindings are kept.')) return;
+  $('gitPullBtn').disabled = true;
+  toast('Pulling...');
+  try {
+    const j = await api('/api/git/pull', {});
+    const msg = j.changed
+      ? `Updated ${j.before} → ${j.after}` + (j.restart_required ? ' — restart the app to load code changes' : '')
+      : 'Already up to date';
+    toast(msg, !!j.restart_required);
+    if (j.output) console.log(j.output);
+    if (!j.restart_required) location.reload();
+    else refresh();
+    refreshGit();
+  } catch (e) {
+    toast(e.message || 'git pull failed', true);
+    if (e.data && e.data.output) console.log(e.data.output);
+  }
+  refresh();
+};
+
 $('pingBtn').onclick = async () => {
   try {
     const j = await api('/api/ping', {});
@@ -341,9 +377,10 @@ async function saveRules() {
   refresh();
 }
 
-refresh(); pollEvents();
+refresh(); pollEvents(); refreshGit();
 setInterval(refresh, 1500);
 setInterval(pollEvents, 1000);
+setInterval(refreshGit, 30000);
 </script>
 </body>
 </html>

@@ -20,18 +20,35 @@ cd ~/RPi-FED3   # or wherever you cloned it
 git pull
 ```
 
-## Install dependencies
+## Install (recommended)
 
-On Raspberry Pi OS (Bookworm+), system `pip` is blocked (“externally managed”). Prefer **apt**:
+From the repo on the Pi:
+
+```bash
+cd ~/RPi-FED3/pi   # or wherever you cloned it
+./install.sh
+```
+
+This will:
+
+- `apt install` `python3-serial`, `python3-yaml`, `python3-flask`, and `curl`
+- add your user to `dialout` if needed (log out/in afterward for USB serial)
+- seed `rules/active.yaml` from the example if missing
+- create an **app menu** shortcut and a **Desktop** icon when `~/Desktop` exists (skipped if already present)
+
+Then use the **RPi-FED3** desktop/app icon (starts the server if needed and opens the browser), or:
+
+```bash
+./launch-ui.sh
+# or
+python3 app.py
+```
+
+Manual apt-only install (no shortcut):
 
 ```bash
 sudo apt update
-sudo apt install -y python3-serial python3-yaml python3-flask
-```
-
-Verify:
-
-```bash
+sudo apt install -y python3-serial python3-yaml python3-flask curl
 python3 -c "import serial, yaml, flask"
 ```
 
@@ -42,7 +59,7 @@ cd pi
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-# then always:  source .venv/bin/activate   before app.py
+# then always:  source .venv/bin/activate   before app.py / launch-ui.sh
 ```
 
 ## Hardware
@@ -69,6 +86,7 @@ The page has four parts:
 | **Devices** | Pick a detected device and **Bind / identify**: the FED receives `HELLO <role>` and flashes **blue** + beeps, then you confirm it is the physical unit you meant. Also **Identify**, **Unbind**, and **Ping both** (with latency) |
 | **Rules** | Summary of the loaded rules, **Reload from file** (YAML syntax errors with line numbers and field errors are listed; Start is disabled until fixed), and an **Edit rules** form (stop condition, sync flags, **FED B mirrors A** checkbox that locks B’s fields) |
 | **Event log** | Timestamped `EVT` lines from both FEDs plus status messages |
+| **Git Pull** (header) | Runs `git pull --ff-only` on the repo (only while idle). Keeps `active.yaml` / `devices.yaml`. If Python code changed, restart the app to load it. |
 
 ### Device binding
 
@@ -143,5 +161,5 @@ python3 fed_tester.py repl --port /dev/ttyACM0 --role A
 
 ## Coming soon
 
-- OS / package prerequisites
-- USB serial permissions (`dialout` group) and udev notes
+- Optional systemd service for always-on UI
+- udev notes for `/dev/serial/by-id/`
